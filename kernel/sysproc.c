@@ -110,3 +110,26 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64 sys_pgtdump(void) {
+  struct proc *p = myproc();
+  
+  printk("PAGETABLE %p\n", (void*)p->pagetable);
+  
+  vmprint_recursive(p->pagetable, 2);
+  
+  return 0;
+}
+
+// ЗАГЛУШКИ ДЛЯ УЧАСТНИКОВ 2 и 3
+uint64
+sys_clearflags(void)
+{
+  return 0; // Временная заглушка
+}
+
+uint64
+sys_checkflags(void)
+{
+  return 0; // Временная заглушка
+}
