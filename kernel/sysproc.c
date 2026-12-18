@@ -121,15 +121,42 @@ uint64 sys_pgtdump(void) {
   return 0;
 }
 
-// ЗАГЛУШКИ ДЛЯ УЧАСТНИКОВ 2 и 3
+// callback для map_buffer_to_pages: снять флаги mask у одной страницы
+static int
+clearflags_page(pte_t *pte, void *arg)
+{
+  uint64 mask = *(uint64 *)arg;
+  *pte &= ~mask;
+  return 0; // продолжаем обход
+}
+
+// Clear the A and/or D flags of the pages that hold the given buffer.
 uint64
 sys_clearflags(void)
 {
-  return 0; // Временная заглушка
+  uint64 addr, len, mask;
+  int r;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argaddr(2, &mask);
+
+  // only PTE_A and/or PTE_D are allowed; an empty mask is invalid
+  if (mask == 0 || (mask & ~(uint64)(PTE_A | PTE_D)) != 0)
+    return -1;
+
+  r = map_buffer_to_pages(addr, len, clearflags_page, &mask);
+  if (r < 0)
+    return -1;
+
+  // the cleared A/D bits must not survive in the TLB
+  sfence_vma();
+  return 0;
 }
 
+// STUB FOR PARTICIPANT 3 (replace with the checkflags implementation)
 uint64
 sys_checkflags(void)
 {
-  return 0; // Временная заглушка
+  return 0;
 }
