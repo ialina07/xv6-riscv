@@ -489,3 +489,83 @@ ismapped(pagetable_t pagetable, uint64 va)
   }
   return 0;
 }
+
+// Recursive output of the page table
+void vmprint_recursive(pagetable_t pagetable, int level) {
+  for(int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if(pte & PTE_V) {
+      
+      if(level == 1) {
+        printk(".........");
+      } else if(level == 0) {
+        printk("...................");
+      }
+      
+      if(level == 0) {
+        if (i < 0x10) {
+          printk("0x00%x -> %p ", i, (void*)PTE2PA(pte));
+        } else if (i < 0x100) {
+          printk("0x0%x -> %p ", i, (void*)PTE2PA(pte));
+        } else {
+          printk("0x%x -> %p ", i, (void*)PTE2PA(pte));
+        }
+        
+        printk("%c%c%c%c%c%c%c\n",
+          (pte & PTE_R) ? 'R' : '_',
+          (pte & PTE_W) ? 'W' : '_',
+          (pte & PTE_X) ? 'X' : '_',
+          (pte & PTE_U) ? 'U' : '_',
+          (pte & PTE_G) ? 'G' : '_',
+          (pte & PTE_A) ? 'A' : '_',
+          (pte & PTE_D) ? 'D' : '_');
+      } else {
+        if (i < 0x10) {
+          printk("0x00%x\n", i);
+        } else if (i < 0x100) {
+          printk("0x0%x\n", i);
+        } else {
+          printk("0x%x\n", i);
+        }
+        vmprint_recursive((pagetable_t)PTE2PA(pte), level - 1);
+      }
+    }
+  }
+}
+
+// Calls fn(pte, arg) once for every page holding at least one byte of the
+// buffer [addr, addr + len), in ascending order. The buffer need not be
+// page aligned (it may lie inside one page or cross a page boundary).
+// Every page of the range must be a valid user page (PTE_V | PTE_U),
+// otherwise -1 is returned.
+int
+map_buffer_to_pages(uint64 addr, uint64 len, bufpage_fn fn, void *arg)
+{
+  struct proc *p = myproc();
+  uint64 a, end;
+  pte_t *pte;
+
+  if (len == 0)
+    return 0;
+
+  // the range must fit entirely into the user address space
+  // (this also guards against overflow in addr + len)
+  if (addr >= MAXVA || len > MAXVA - addr)
+    return -1;
+
+  a = PGROUNDDOWN(addr);
+  end = PGROUNDUP(addr + len);
+
+  for (; a < end; a += PGSIZE) {
+    pte = walk(p->pagetable, a, 0); // alloc = 0: do not create anything
+    if (pte == 0)                   // intermediate page table not allocated
+      return -1;
+    if ((*pte & PTE_V) == 0)        // page is not mapped
+      return -1;
+    if ((*pte & PTE_U) == 0)        // not a user page (e.g. guard page)
+      return -1;
+    if (fn(pte, arg) != 0)
+      return 1;
+  }
+  return 0;
+}

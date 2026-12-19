@@ -110,3 +110,96 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64 sys_pgtdump(void) {
+  struct proc *p = myproc();
+  
+  printk("PAGETABLE %p\n", (void*)p->pagetable);
+  
+  vmprint_recursive(p->pagetable, 2);
+  
+  return 0;
+}
+
+// callback для map_buffer_to_pages: снять флаги mask у одной страницы
+static int
+clearflags_page(pte_t *pte, void *arg)
+{
+  uint64 mask = *(uint64 *)arg;
+  *pte &= ~mask;
+  return 0; // продолжаем обход
+}
+
+// Clear the A and/or D flags of the pages that hold the given buffer.
+uint64
+sys_clearflags(void)
+{
+  uint64 addr, len, mask;
+  int r;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argaddr(2, &mask);
+
+  // only PTE_A and/or PTE_D are allowed; an empty mask is invalid
+  if (mask == 0 || (mask & ~(uint64)(PTE_A | PTE_D)) != 0)
+    return -1;
+
+  r = map_buffer_to_pages(addr, len, clearflags_page, &mask);
+  if (r < 0)
+    return -1;
+
+  // the cleared A/D bits must not survive in the TLB
+  sfence_vma();
+  return 0;
+}
+
+
+// Аргументы для callback-функции
+struct checkflags_args {
+  uint64 mask;
+  int found;
+};
+
+// Проверка флагов одной страницы
+static int
+checkflags_page(pte_t *pte, void *arg)
+{
+  struct checkflags_args *args = arg;
+
+  if (*pte & args->mask) {
+    args->found = 1;
+    return 1; // прекращаем обход
+  }
+
+  return 0; // продолжаем обход
+}
+
+// Проверить A/D-флаги страниц пользовательского буфера
+uint64
+sys_checkflags(void)
+{
+  uint64 addr, len, mask;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argaddr(2, &mask);
+
+  // Разрешаем проверять только A и D
+  if (mask == 0 || (mask & ~(uint64)(PTE_A | PTE_D)) != 0)
+    return -1;
+
+  struct checkflags_args args = {
+    .mask = mask,
+    .found = 0
+  };
+
+  int result = map_buffer_to_pages(
+      addr, len, checkflags_page, &args
+  );
+
+  if (result < 0)
+    return -1;
+
+  return args.found;
+}
