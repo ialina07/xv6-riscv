@@ -154,9 +154,52 @@ sys_clearflags(void)
   return 0;
 }
 
-// STUB FOR PARTICIPANT 3 (replace with the checkflags implementation)
+
+// Аргументы для callback-функции
+struct checkflags_args {
+  uint64 mask;
+  int found;
+};
+
+// Проверка флагов одной страницы
+static int
+checkflags_page(pte_t *pte, void *arg)
+{
+  struct checkflags_args *args = arg;
+
+  if (*pte & args->mask) {
+    args->found = 1;
+    return 1; // прекращаем обход
+  }
+
+  return 0; // продолжаем обход
+}
+
+// Проверить A/D-флаги страниц пользовательского буфера
 uint64
 sys_checkflags(void)
 {
-  return 0;
+  uint64 addr, len, mask;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argaddr(2, &mask);
+
+  // Разрешаем проверять только A и D
+  if (mask == 0 || (mask & ~(uint64)(PTE_A | PTE_D)) != 0)
+    return -1;
+
+  struct checkflags_args args = {
+    .mask = mask,
+    .found = 0
+  };
+
+  int result = map_buffer_to_pages(
+      addr, len, checkflags_page, &args
+  );
+
+  if (result < 0)
+    return -1;
+
+  return args.found;
 }

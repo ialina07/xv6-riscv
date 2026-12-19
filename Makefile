@@ -151,7 +151,7 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 	$U/_pgtdump_test\
-	$U/_temptest\
+	$U/_pagetest\
 
 
 fs.img: mkfs/mkfs README $(UPROGS)
